@@ -1,0 +1,22 @@
+Swapdeck
+Copyright 2026 Tudor Neagu
+
+Unofficial. Not affiliated with, endorsed by or sponsored by Anthropic. "Claude" is a
+trademark of Anthropic and is used here only to say which app Swapdeck works with.
+
+Licensed under the Apache License 2.0 (see LICENSE).
+
+Portions are adapted from TrackMyUsage (https://github.com/frogbark/trackmyusage),
+licensed under the Apache License 2.0 (full text in LICENSE-TrackMyUsage):
+  - scripts/sign-clone.sh (copied, header added)
+  - native/launcher.c (adapted: optional CLAUDE_CONFIG_DIR)
+  - scripts/instance.sh (clone / stamp / shim / sign / register steps, restructured)
+  - The link-broker design and reclaim timings, the usage-history file format, and the
+    rules for which extension files are safe to copy between accounts (documented in
+    TrackMyUsage's docs/findings.md).
+
+The per-profile "disableAutoUpdates" technique comes from claude-multiprofile
+(https://github.com/jmdarre-v/claude-multiprofile), MIT licence.
+
+Swapdeck never bundles or redistributes Claude Desktop. It copies the Claude.app
+already installed on the user's Mac and leaves app.asar untouched.

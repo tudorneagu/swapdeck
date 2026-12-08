@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Swapdeck</string>
+	<key>CFBundleExecutable</key>
+	<string>Swapdeck</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.tudorneagu.swapdeck</string>
+	<key>CFBundleName</key>
+	<string>Swapdeck</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Claude sign-in links (forwarded to the right profile)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>claude</string>
+				<string>msauth.com.anthropic.claudefordesktop</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Swapdeck events</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>swapdeck</string>
+				<string>claudeswitcher</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>LSUIElement</key>
+	<false/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+</dict>
+</plist>
