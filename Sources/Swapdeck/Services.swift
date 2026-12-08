@@ -19,6 +19,12 @@ enum LinkBroker {
     /// Links are only taken over once the user has been through the welcome screen and kept it on.
     static var active: Bool { enabled && UserDefaults.standard.bool(forKey: "onboarded") }
 
+    /// Set while a "Safe sign-in" pin is waiting: links are taken over for it even when
+    /// routing is off (or during onboarding), then handed back.
+    static var pinnedUntil: Date?
+    static var pinActive: Bool { pinnedUntil.map { $0 > Date() } ?? false }
+    static var shouldOwn: Bool { active || pinActive }
+
     static func currentHandler(_ scheme: String) -> String? {
         guard let cf = LSCopyDefaultHandlerForURLScheme(scheme as CFString)?.takeRetainedValue() else { return nil }
         return cf as String
@@ -30,7 +36,7 @@ enum LinkBroker {
     }
 
     static func claim() {
-        guard active, let me = Bundle.main.bundleIdentifier else { return }
+        guard shouldOwn, let me = Bundle.main.bundleIdentifier else { return }
         for s in schemes where currentHandler(s)?.lowercased() != me.lowercased() {
             LSSetDefaultHandlerForURLScheme(s as CFString, me as CFString)
         }
@@ -146,6 +152,8 @@ enum ClaudeCode {
     static func removeHooks(codeDir: String) throws {
         var root = try readSettings(codeDir)
         guard var hooks = root["hooks"] as? [String: Any] else { return }
+        let ours = ["Stop", "Notification"].contains { ((hooks[$0] as? [Any]) ?? []).contains(where: isOurs) }
+        guard ours else { return }
         for event in ["Stop", "Notification"] {
             let list = (hooks[event] as? [Any] ?? []).filter { !isOurs($0) }
             if list.isEmpty { hooks.removeValue(forKey: event) } else { hooks[event] = list }
@@ -170,7 +178,8 @@ enum ClaudeCode {
         let file = "~/" + Paths.aliasesFile.path.replacingOccurrences(of: Paths.home.path + "/", with: "")
         return "[ -f \(file) ] && source \(file) # swapdeck"
     }
-    static var zshrc: URL { Paths.home.appendingPathComponent(".zshrc") }
+    /// Resolved, so a ~/.zshrc symlinked into a dotfiles repo is edited in place, not replaced.
+    static var zshrc: URL { Paths.home.appendingPathComponent(".zshrc").resolvingSymlinksInPath() }
     /// Marks the line in ~/.zshrc; "# claude-switcher" is the marker from before the rename.
     static func isShellHookLine(_ line: String) -> Bool {
         line.contains("# swapdeck") || line.contains("# claude-switcher")

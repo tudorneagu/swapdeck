@@ -190,10 +190,26 @@ final class AppState: ObservableObject {
 
     /// Send the next sign-in link (for 2 minutes) to this profile, and bring it to the front.
     func safeSignIn(_ p: Profile) {
+        let until = Date().addingTimeInterval(120)
         pinnedTargetID = p.id
-        pinnedUntil = Date().addingTimeInterval(120)
+        pinnedUntil = until
+        LinkBroker.pinnedUntil = until
         LinkBroker.claim()
+        LinkBroker.scheduleReclaim()   // the copy we open re-claims claude:// as it starts
         open(p)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 121) { [weak self] in
+            // Pin expired unused: give links back if routing is off.
+            guard let self, self.pinnedUntil == until else { return }
+            self.endPin()
+        }
+    }
+
+    /// Clears the pin and, when routing is off, hands links back to the main Claude app.
+    private func endPin() {
+        pinnedTargetID = nil
+        pinnedUntil = nil
+        LinkBroker.pinnedUntil = nil
+        if !LinkBroker.active, let main = primary { LinkBroker.release(to: main.bundleID) }
     }
 
     /// Signed in = Claude has recorded an account in that profile's data folder.
@@ -266,7 +282,7 @@ final class AppState: ObservableObject {
         recentForwards = recentForwards.filter { Date().timeIntervalSince($0.value) < 60 }
 
         guard let target = pinnedTarget ?? frontProfile ?? primary else { return }
-        if pinnedTarget != nil { pinnedTargetID = nil; pinnedUntil = nil }
+        if pinnedTarget != nil { endPin() }
         let cfg = NSWorkspace.OpenConfiguration()
         cfg.activates = true
         NSWorkspace.shared.open([url], withApplicationAt: target.appURL, configuration: cfg) { _, error in
@@ -376,6 +392,11 @@ final class AppState: ObservableObject {
         })
         busy[p.id] = nil
         guard result.ok else {
+            // A late step may have failed after the copy was put in place: remove it, or the
+            // next try with the same name stops at "already exists". Its data folder is kept.
+            if FileManager.default.fileExists(atPath: p.appPath) {
+                _ = await InstanceManager.remove(p, purgeData: false)
+            }
             profiles.removeAll { $0.id == p.id }
             save()
             let msg = lastLines(result.output)
@@ -524,10 +545,30 @@ final class AppState: ObservableObject {
     func uninstallEverything(purgeData: Bool) async {
         if let main = primary { LinkBroker.enabled = false; LinkBroker.release(to: main.bundleID) }
         HotKeys.shared.unregister()
-        for p in profiles where !p.isPrimary {
-            if running.contains(p.id) { NSRunningApplication.runningApplications(withBundleIdentifier: p.bundleID).forEach { $0.terminate() } }
-            if let code = p.codeDir { try? ClaudeCode.removeHooks(codeDir: code) }
-            _ = await InstanceManager.remove(p, purgeData: purgeData)
+        let copies = profiles.filter { !$0.isPrimary }
+        for p in copies {
+            NSRunningApplication.runningApplications(withBundleIdentifier: p.bundleID).forEach { $0.terminate() }
+        }
+        // Copies can take a few seconds to quit (open windows, Claude Code sessions).
+        for _ in 0..<40 {
+            if copies.allSatisfy({ NSRunningApplication.runningApplications(withBundleIdentifier: $0.bundleID).isEmpty }) { break }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        var failed: [String] = []
+        for p in profiles {
+            if let code = p.codeDir { try? ClaudeCode.removeHooks(codeDir: code) }   // the main profile's too
+            guard !p.isPrimary else { continue }
+            let result = await InstanceManager.remove(p, purgeData: purgeData)
+            if result.ok { profiles.removeAll { $0.id == p.id } } else { failed.append(p.name) }
+        }
+        guard failed.isEmpty else {
+            // Keep the list of what is left so the user can quit those copies and try again.
+            save()
+            refreshRunning()
+            lastError = L("Pas pu supprimer : \(failed.joined(separator: ", ")). Quitte ces copies puis recommence.",
+                          "Couldn't remove: \(failed.joined(separator: ", ")). Quit those copies and try again.")
+            Log.write("uninstall stopped; still there: \(failed)")
+            return
         }
         try? FileManager.default.removeItem(at: Paths.aliasesFile)
         ClaudeCode.removeShellHook()
