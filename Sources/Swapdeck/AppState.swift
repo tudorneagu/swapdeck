@@ -48,6 +48,9 @@ final class AppState: ObservableObject {
         started = true
         try? FileManager.default.createDirectory(at: Paths.profileData, withIntermediateDirectories: true)
         profiles = store.load()
+        if profiles.contains(where: { !$0.isPrimary }) && UserDefaults.standard.object(forKey: "onboarded") == nil {
+            UserDefaults.standard.set(true, forKey: "onboarded")
+        }
         bootstrapPrimary()
 
         let nc = NSWorkspace.shared.notificationCenter
@@ -355,8 +358,14 @@ final class AppState: ObservableObject {
 
     /// The only place a copy's paths are decided: always inside Swapdeck's own folders.
     static func newProfile(slug: String, name: String, colorHex: String, withCode: Bool,
-                           openAtLogin: Bool, notifyTasks: Bool) -> Profile {
-        let fileName = "Claude \(name.replacingOccurrences(of: "/", with: "-")).app"
+                           openAtLogin: Bool, notifyTasks: Bool, taken: [Profile] = []) -> Profile {
+        let base = "Claude \(name.replacingOccurrences(of: "/", with: "-"))"
+        var fileName = "\(base).app"
+        var n = 2
+        while taken.contains(where: { URL(fileURLWithPath: $0.appPath).lastPathComponent == fileName })
+                || FileManager.default.fileExists(atPath: Paths.instancesDir.appendingPathComponent(fileName).path) {
+            fileName = "\(base) \(n).app"; n += 1
+        }
         return Profile(
             id: slug, name: name, colorHex: colorHex, isPrimary: false,
             bundleID: "com.anthropic.claudefordesktop.switcher.\(slug)",
@@ -379,12 +388,13 @@ final class AppState: ObservableObject {
         var n = 2
         while profiles.contains(where: { $0.id == slug }) { slug = "\(Paths.slug(clean))-\(n)"; n += 1 }
         let p = Self.newProfile(slug: slug, name: clean, colorHex: colorHex, withCode: withCode,
-                                openAtLogin: openAtLogin, notifyTasks: notifyTasks)
+                                openAtLogin: openAtLogin, notifyTasks: notifyTasks, taken: profiles)
         profiles.append(p)
         busy[p.id] = L("Création…", "Creating…")
         save()
         onStage?(.copying)
 
+        let existedBefore = FileManager.default.fileExists(atPath: p.appPath)
         let result = await InstanceManager.build(p, refresh: false, onLine: { line in
             let stage: CreationStage? = line.contains("Cloning") ? .copying
                 : (line.contains("Stamping") || line.contains("Signing") || line.contains("launcher")) ? .signing : nil
@@ -394,7 +404,7 @@ final class AppState: ObservableObject {
         guard result.ok else {
             // A late step may have failed after the copy was put in place: remove it, or the
             // next try with the same name stops at "already exists". Its data folder is kept.
-            if FileManager.default.fileExists(atPath: p.appPath) {
+            if !existedBefore, FileManager.default.fileExists(atPath: p.appPath) {
                 _ = await InstanceManager.remove(p, purgeData: false)
             }
             profiles.removeAll { $0.id == p.id }
@@ -607,7 +617,7 @@ final class AppState: ObservableObject {
             guard !name.isEmpty, profile(slug) == nil else { continue }
             let p = Self.newProfile(slug: slug, name: name, colorHex: item.colorHex,
                                     withCode: item.codeDir != nil, openAtLogin: item.openAtLogin,
-                                    notifyTasks: item.notifyTasks)
+                                    notifyTasks: item.notifyTasks, taken: profiles)
             profiles.append(p)
             added += 1
             Task { await self.rebuild(p) }

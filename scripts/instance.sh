@@ -41,8 +41,11 @@ step() { printf '==> %s\n' "$1"; }
 die()  { printf 'ERROR: %s\n' "$1" >&2; exit 1; }
 
 is_running() {
-  # Any process executing from inside this bundle (fixed-string match: names may hold ( ) etc.).
-  ps -axo command= | grep -qF -- "$1/Contents/MacOS/"
+  # Any process whose executable is inside this bundle. Plain string match (names may hold
+  # ( ) etc.), and the path goes through the environment so the check never matches its own
+  # command line. awk reads all of ps's output, so pipefail can't turn a SIGPIPE into "no".
+  ps -axww -o command= | BUNDLE_BIN="$1/Contents/MacOS/" \
+    awk 'index($0, ENVIRON["BUNDLE_BIN"]) == 1 { found = 1 } END { exit !found }'
 }
 
 # Path with its parent folder's symlinks and ".." resolved. Creates nothing: when the parent
