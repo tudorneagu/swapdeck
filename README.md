@@ -110,10 +110,13 @@ Your main Claude app is not touched. Then delete `Swapdeck.app`.
 - Claude Desktop may change how it stores data at any time, which can break Swapdeck
   until it is updated.
 
-## Contributing
+## Feedback
 
-Issues and pull requests are welcome. Please test any change to `scripts/instance.sh` on
-a throwaway account first: it creates, re-signs and deletes app bundles.
+Bug reports and ideas are welcome: please [open an issue](https://github.com/tudorneagu/swapdeck/issues)
+with your macOS version, your Claude Desktop version and what happened. Pull requests
+are not accepted; changes are made by the maintainer.
+
+To build from source:
 
 ```bash
 swift build                  # compile
