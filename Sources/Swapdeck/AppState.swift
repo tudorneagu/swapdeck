@@ -185,6 +185,14 @@ final class AppState: ObservableObject {
         cfg.activates = activate
         NSWorkspace.shared.openApplication(at: p.appURL, configuration: cfg) { _, error in
             if let error {
+                // The alert only shows LaunchServices' generic text ("miscellaneous error"):
+                // keep the codes and the underlying cause in the log, where they can be read.
+                let ns = error as NSError
+                var detail = "\(ns.domain) \(ns.code)"
+                if let under = ns.userInfo[NSUnderlyingErrorKey] as? NSError {
+                    detail += " ← \(under.domain) \(under.code): \(under.localizedDescription)"
+                }
+                Log.write("launch failed: \(p.name) at \(p.appPath): \(detail)")
                 Task { @MainActor in self.lastError = "\(p.name): \(error.localizedDescription)" }
             }
         }
