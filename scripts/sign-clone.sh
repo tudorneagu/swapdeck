@@ -41,6 +41,11 @@ if not isinstance(d,dict) or not d: sys.exit(1)
 strip=set(os.environ['STRIP'].split())
 d={k:v for k,v in d.items() if k not in strip}
 if os.environ.get('ADHOC')=='1':
+    # Every com.apple.developer.* key is a restricted entitlement: it is only honoured with
+    # the vendor's provisioning profile, which a copy cannot keep. An ad-hoc binary claiming
+    # one is refused at spawn ("Launchd job spawn failed", POSIX 163). Claude 19 added
+    # com.apple.developer.associated-domains, which broke every copy built from it.
+    d={k:v for k,v in d.items() if not k.startswith('com.apple.developer.')}
     d['com.apple.security.cs.disable-library-validation']=True
 plistlib.dump(d, open(out,'wb'))
 PY
